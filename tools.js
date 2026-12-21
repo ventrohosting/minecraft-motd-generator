@@ -1,5 +1,5 @@
 /* VentroHosting tools: RAM calculator, server.properties, MOTD and color generators, whitelist generator, status check, circle/sphere
-   generator, Nether calculator, server icon maker, UUID and name checker, banner generator, command generator, enchantment calculator. Plain JavaScript,
+   generator, Nether calculator, server icon maker, UUID and name checker, banner generator, command generator, enchantment calculator, symbol picker, spark analyzer. Plain JavaScript,
    no libraries, no cookies; only the UUID lookup and the status check ask the shop's API, everything else stays in the browser. The RAM rule is the same as AdvisorService::minecraftRam (PHP). */
 (function () {
   'use strict';
@@ -1293,6 +1293,212 @@
     fillTiers(); renderList(); render();
   }
 
+  /* ---- Symbols: click to build a text, copy as plain text or as a server.properties line (non-ASCII as \uXXXX) ---- */
+  var SYMBOL_GROUPS = [
+    ['Herzen und Sterne', '❤ ♥ ♡ ❣ ❥ ★ ☆ ✦ ✧ ✪ ✯ ✰ ✶ ✷ ✹ ✺ ❖ ❂'],
+    ['Haken, Kreuze und Hinweise', '✔ ✓ ✘ ✗ ✖ ✕ ✚ ✜ ☑ ☒ ⚠ ☢ ☣ ✆ ✉ ☎ ✎ ✏'],
+    ['Pfeile', '← → ↑ ↓ ↔ ↕ ↖ ↗ ↘ ↙ ⇐ ⇒ ⇑ ⇓ ➔ ➜ ➤ ➡ ▶ ◀ » «'],
+    ['Punkte und Formen', '• ● ○ ◉ ◎ ■ □ ▪ ▫ ▲ △ ▼ ▽ ◆ ◇ ◈ ♦ ♣ ♠ ◐ ◑'],
+    ['Spiel und Kampf', '⚔ ⛏ ☠ ⚒ ⚓ ✂ ♛ ♚ ♜ ♞ ⚑ ⚐ ☯ ☮ ✝ ☪ ⚙'],
+    ['Wetter und Natur', '☀ ☁ ☂ ☃ ❄ ☄ ⚡ ☘ ✿ ❀ ❁ ✾ ☽ ☾ ♨ ☕'],
+    ['Musik und Zeichen', '♪ ♫ ♩ ♬ © ® ™ § ¶ † ‡ ∞ ≈ ≠ ± ° ‰'],
+    ['Zahlen, Brüche und Währung', '½ ⅓ ¼ ¾ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ € £ ¥ ¢ $'],
+    ['Linien und Rahmen', '─ │ ┃ ━ ┌ ┐ └ ┘ ├ ┤ ═ ║ ╔ ╗ ╚ ╝ ░ ▒ ▓ █ ▀ ▄ ▌ ▐'],
+    ['Buchstaben und Zeichen', 'ä ö ü ß Ä Ö Ü é è à ç ñ ø å æ œ ¿ ¡ « » „ “ ”']
+  ];
+  function symCodePoint(ch) { var c = ch.codePointAt(0); return 'U+' + ('0000' + c.toString(16).toUpperCase()).slice(-Math.max(4, c.toString(16).length)); }
+  function symProps(text) { return 'motd=' + esc(text); }
+  function initSymbols(root) {
+    var text = root.querySelector('#s-text'), out = root.querySelector('#s-out'), fmt = root.querySelector('#s-format'), groups = root.querySelector('#s-groups'), status = root.querySelector('#s-status'), hint = root.querySelector('#s-hint');
+    var codeIn = root.querySelector('#s-code'), codeAdd = root.querySelector('#s-code-add'), filter = root.querySelector('#s-filter');
+    if (!text || !out || !groups) { return; }
+    function say(t) { if (status) { status.textContent = t; } }
+    function render() {
+      var v = text.value;
+      if (fmt.value === 'props') { out.value = symProps(v); hint.textContent = 'Fertige Zeile für die server.properties: ersetzt den Eintrag motd=. Sonderzeichen stehen dort als \\uXXXX-Code. Farben und Formatierung baust du mit dem MOTD-Generator.'; }
+      else { out.value = v; hint.textContent = 'Normaler Text für Chat, Schilder, Amboss-Namen oder Plugin-Konfigurationen. Ob ein Zeichen angezeigt wird, hängt von Edition und Version ab: im Chat kurz testen.'; }
+    }
+    function insert(ch) {
+      var a = typeof text.selectionStart === 'number' ? text.selectionStart : text.value.length, b = typeof text.selectionEnd === 'number' ? text.selectionEnd : a;
+      text.value = text.value.slice(0, a) + ch + text.value.slice(b);
+      var pos = a + ch.length; text.focus(); try { text.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+      render();
+    }
+    SYMBOL_GROUPS.forEach(function (g) {
+      var sec = document.createElement('div'); sec.className = 'vht-field'; sec.setAttribute('data-sym-group', g[0]);
+      var l = document.createElement('span'); l.className = 'vht-l'; l.textContent = g[0]; sec.appendChild(l);
+      var pal = document.createElement('div'); pal.className = 'vht-pal'; pal.setAttribute('role', 'group'); pal.setAttribute('aria-label', g[0]);
+      g[1].split(' ').forEach(function (ch) {
+        if (!ch) { return; }
+        var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = ch;
+        bt.setAttribute('aria-label', ch + ' einfügen, ' + symCodePoint(ch)); bt.title = symCodePoint(ch);
+        bt.addEventListener('click', function () { insert(ch); });
+        pal.appendChild(bt);
+      });
+      sec.appendChild(pal); groups.appendChild(sec);
+    });
+    if (filter) {
+      filter.addEventListener('input', function () {
+        var q = filter.value.trim().toLowerCase();
+        groups.querySelectorAll('[data-sym-group]').forEach(function (sec) { sec.style.display = (!!q && sec.getAttribute('data-sym-group').toLowerCase().indexOf(q) === -1) ? 'none' : ''; });
+      });
+    }
+    if (codeAdd && codeIn) {
+      codeAdd.addEventListener('click', function () {
+        var m = /^\s*(?:U\+|0x|\\u)?([0-9a-fA-F]{2,6})\s*$/.exec(codeIn.value);
+        var cp = m ? parseInt(m[1], 16) : NaN;
+        if (isNaN(cp) || cp < 32 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) { say('Das ist kein gültiger Code-Punkt. Beispiel: U+2605'); return; }
+        insert(String.fromCodePoint(cp)); say('Zeichen ' + symCodePoint(String.fromCodePoint(cp)) + ' eingefügt.');
+      });
+    }
+    var clear = root.querySelector('#s-clear'); if (clear) { clear.addEventListener('click', function () { text.value = ''; render(); say('Text geleert.'); text.focus(); }); }
+    var copy = root.querySelector('[data-copy]'); if (copy) { copy.addEventListener('click', function () { if (!out.value) { say('Klicke zuerst ein Symbol an.'); return; } copyField(out, status); }); }
+    text.addEventListener('input', render); fmt.addEventListener('change', render);
+    render();
+  }
+
+  /* ---- Spark analyzer: reads the text output of /spark tps, /spark health (format from spark's source: HealthModule, StatisticFormatter,
+     FormatUtil) and the Paper /tps line. Thresholds for TPS, tick duration and CPU are spark's own colour limits. Runs in the browser. ---- */
+  function sparkLines(raw) {
+    return String(raw == null ? '' : raw).split(/\r?\n/).map(function (l) {
+      return l.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '').replace(/§[0-9a-fk-orx]/gi, '').replace(/^\s*\[[0-9:. -]+[^\]]*\]:?\s*/, '').replace(/^\s*(?:\[[^\]\s]{1,3}\]|>)\s*/, '').replace(/\s+$/, '');
+    });
+  }
+  function sparkNums(s, n) {
+    var m = String(s).replace(/,(?=\d{1,2}(?:\D|$))/g, '.').match(/\*?-?\d+(?:\.\d+)?/g) || [];
+    var v = m.map(function (x) { return parseFloat(x.replace('*', '')); });
+    return v.length >= n ? v.slice(0, n) : null;
+  }
+  function sparkBytes(s) {
+    var m = /([0-9]+(?:\.[0-9]+)?)\s*(bytes|KB|MB|GB|TB)/i.exec(s); if (!m) { return null; }
+    var f = { bytes: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776 }[m[2].toLowerCase()];
+    return parseFloat(m[1]) * f;
+  }
+  function sparkParse(raw) {
+    var L = sparkLines(raw), d = { tps: null, tick: null, cpu: { system: null, process: null }, mem: null, paper: false };
+    function after(i, n, take) { // value on the heading line after the colon, else the next non-empty lines
+      var head = L[i], c = head.indexOf(':'), rest = c >= 0 ? head.slice(c + 1) : '';
+      if (/\d/.test(rest)) { return [rest]; }
+      var res = [];
+      for (var j = i + 1; j < L.length && res.length < take; j++) { if (L[j].trim()) { res.push(L[j]); } else if (res.length) { break; } }
+      return res;
+    }
+    for (var i = 0; i < L.length; i++) {
+      var l = L[i], b;
+      if (/TPS from last 5s, 10s, 1m, 5m, 15m/i.test(l)) {
+        b = after(i, 5, 1); var t = b.length ? sparkNums(b[0], 5) : null; if (t) { d.tps = { s5: t[0], s10: t[1], m1: t[2], m5: t[3], m15: t[4] }; }
+      } else if (/TPS from last 1m, 5m, 15m/i.test(l)) {
+        b = after(i, 3, 1); var p = b.length ? sparkNums(b[0], 3) : null; if (p && !d.tps) { d.tps = { s5: null, s10: null, m1: p[0], m5: p[1], m15: p[2] }; d.paper = true; }
+      } else if (/Tick durations \(min\/med\/95%ile\/max ms\)/i.test(l)) {
+        b = after(i, 5, 1);
+        if (b.length) {
+          var parts = b[0].split(';'), g = parts.map(function (x) { return sparkNums(x.replace(/\//g, ' '), 4); });
+          if (g[0]) { d.tick = { s10: { min: g[0][0], med: g[0][1], p95: g[0][2], max: g[0][3] }, m1: g[1] ? { min: g[1][0], med: g[1][1], p95: g[1][2], max: g[1][3] } : null }; }
+        }
+      } else if (/CPU usage from last 10s, 1m, 15m/i.test(l)) {
+        for (var k = i + 1; k < Math.min(L.length, i + 5); k++) {
+          var cl = L[k], v = sparkNums(cl.replace(/%/g, ' '), 3);
+          if (/\(system\)/i.test(cl) && v) { d.cpu.system = { s10: v[0], m1: v[1], m15: v[2] }; }
+          if (/\(process\)/i.test(cl) && v) { d.cpu.process = { s10: v[0], m1: v[1], m15: v[2] }; }
+        }
+      } else if (/^Memory usage:/i.test(l.trim())) {
+        b = after(i, 1, 1);
+        if (b.length) {
+          var parts2 = b[0].split('/'), used = sparkBytes(parts2[0] || ''), max = sparkBytes(parts2[1] || ''), pc = /\((\d+)%\)/.exec(b[0]);
+          if (used !== null && max !== null && max > 0) { d.mem = { used: used, max: max, pct: pc ? parseInt(pc[1], 10) : Math.floor(used * 100 / max) }; }
+        }
+      }
+    }
+    d.found = !!(d.tps || d.tick || d.cpu.system || d.cpu.process || d.mem);
+    return d;
+  }
+  function sparkTpsLevel(v) { return v > 18 ? 'ok' : (v > 16 ? 'warn' : 'bad'); }
+  function sparkTickLevel(v) { return v >= 50 ? 'bad' : (v >= 40 ? 'warn' : 'ok'); }
+  function sparkCpuLevel(v) { return v > 90 ? 'bad' : (v > 65 ? 'warn' : 'ok'); }
+  function sparkWorst(a) { var r = 'ok'; a.forEach(function (x) { if (x === 'bad') { r = 'bad'; } else if (x === 'warn' && r === 'ok') { r = 'warn'; } }); return r; }
+  function sparkGb(b) { return (Math.round(b / 1073741824 * 10) / 10).toString().replace('.', ',') + ' GB'; }
+  function sparkAnalyze(d) {
+    var items = [], levels = [], t = d.tps, k = d.tick, c = d.cpu, m = d.mem, sys = c.system, pr = c.process;
+    if (t) {
+      var tv = [t.s5, t.s10, t.m1, t.m5, t.m15].filter(function (x) { return x !== null && x !== undefined; }), lv = sparkWorst(tv.map(sparkTpsLevel)), low = Math.min.apply(null, tv.map(function (x) { return Math.min(x, 20); }));
+      levels.push(lv);
+      var tx;
+      if (lv === 'ok') { tx = 'Der Server hält die Tickrate. Alle Werte liegen über 18 TPS, das Ziel sind 20.'; }
+      else {
+        var recent = t.s5 !== null ? Math.min(t.s5, t.s10) : t.m1, longer = t.m15;
+        if (sparkTpsLevel(longer) === 'ok' && sparkTpsLevel(recent) !== 'ok') { tx = 'Die TPS sind gerade eingebrochen, über 15 Minuten gesehen war der Server aber in Ordnung. Das spricht für einen kurzen Auslöser, zum Beispiel Chunk-Laden, Speichern oder viele Spieler auf einmal.'; }
+        else if (sparkTpsLevel(longer) !== 'ok') { tx = 'Die TPS sind auch über 15 Minuten niedrig. Der Server schafft seine Arbeit dauerhaft nicht in 50 Millisekunden pro Tick.'; }
+        else { tx = 'Die TPS liegen unter dem Zielwert von 20.'; }
+      }
+      items.push({ level: lv, title: 'TPS (Ticks pro Sekunde)', text: tx, rows: [['5 s', t.s5], ['10 s', t.s10], ['1 min', t.m1], ['5 min', t.m5], ['15 min', t.m15]].filter(function (r) { return r[1] !== null && r[1] !== undefined; }).map(function (r) { return [r[0], String(Math.min(r[1], 20)).replace('.', ','), sparkTpsLevel(r[1])]; }), low: low });
+    }
+    if (k) {
+      var w = k.m1 || k.s10, win = k.m1 ? 'letzten Minute' : 'letzten 10 Sekunden', lvt = sparkWorst([sparkTickLevel(w.med), sparkTickLevel(w.p95)]), tt;
+      if (w.med >= 50) { tt = 'Schon die mittlere Tickzeit liegt bei ' + w.med.toFixed(1).replace('.', ',') + ' ms. Der Server ist dauerhaft am Limit, das Spiel läuft langsamer als vorgesehen.'; }
+      else if (w.p95 >= 50) { tt = 'Die mittlere Tickzeit ist in Ordnung, aber jeder zwanzigste Tick ist länger als 50 ms (95. Perzentil ' + w.p95.toFixed(1).replace('.', ',') + ' ms). Spieler spüren das als Ruckeln.'; }
+      else if (w.max >= 50) { tt = 'Die Tickzeit ist im Schnitt gut. Es gab in der ' + win + ' einzelne Ausreißer bis ' + w.max.toFixed(1).replace('.', ',') + ' ms, typisch für Speichern, Chunk-Laden oder Garbage Collection.'; }
+      else { tt = 'Ein Tick darf 50 ms dauern. In der ' + win + ' lag selbst der längste Tick darunter.'; }
+      levels.push(lvt);
+      var rows = [['Minimum', w.min], ['Median', w.med], ['95. Perzentil', w.p95], ['Maximum', w.max]].map(function (r) { return [r[0], r[1].toFixed(1).replace('.', ',') + ' ms', sparkTickLevel(r[1])]; });
+      items.push({ level: lvt, title: 'Tickzeit (MSPT)', text: tt, rows: rows });
+    }
+    if (sys || pr) {
+      var cl = [], cx = [];
+      if (pr) { cl.push(sparkCpuLevel(pr.s10), sparkCpuLevel(pr.m1)); }
+      if (sys) { cl.push(sparkCpuLevel(sys.s10), sparkCpuLevel(sys.m1)); }
+      var lvc = sparkWorst(cl);
+      if (pr && Math.max(pr.s10, pr.m1) > 90) { cx.push('Der Server-Prozess nutzt die CPU fast voll aus. Er ist rechenbegrenzt: Mehr RAM hilft dann nicht, wohl aber weniger Last durch Plugins, Mobs, Redstone oder Sichtweite.'); }
+      else if (sys && pr && sys.m1 > 90 && pr.m1 < 60) { cx.push('Die CPU des Rechners ist voll, dein Server-Prozess verbraucht aber nur einen Teil davon. Ein anderes Programm oder ein anderer Server auf demselben Rechner belastet die CPU.'); }
+      else if (lvc === 'warn') { cx.push('Die CPU-Last ist erhöht, aber noch nicht am Limit.'); }
+      else { cx.push('Die CPU-Auslastung ist unauffällig.'); }
+      levels.push(lvc);
+      var cr = []; if (pr) { cr.push(['Prozess, 10 s / 1 min / 15 min', pr.s10 + ' % / ' + pr.m1 + ' % / ' + pr.m15 + ' %', sparkCpuLevel(Math.max(pr.s10, pr.m1))]); } if (sys) { cr.push(['Gesamtes System, 10 s / 1 min / 15 min', sys.s10 + ' % / ' + sys.m1 + ' % / ' + sys.m15 + ' %', sparkCpuLevel(Math.max(sys.s10, sys.m1))]); }
+      items.push({ level: lvc, title: 'CPU', text: cx.join(' '), rows: cr });
+    }
+    if (m) {
+      var lvm = m.pct >= 95 ? 'bad' : (m.pct >= 85 ? 'warn' : 'ok'), mx;
+      if (lvm === 'ok') { mx = 'Der Java-Speicher (Heap) ist zu ' + m.pct + ' % belegt. Das ist unkritisch. Der Wert schwankt, weil Java Speicher erst bei Bedarf aufräumt.'; }
+      else { mx = 'Der Java-Speicher (Heap) ist zu ' + m.pct + ' % belegt. Bleibt er bei mehrfachem Messen so hoch, räumt Java ständig auf und der Server ruckelt. Dann braucht er mehr RAM oder weniger Plugins und Mods.'; }
+      levels.push(lvm);
+      items.push({ level: lvm, title: 'Speicher (Heap)', text: mx + ' (Hinweis: Diese Schwelle ist unsere Faustregel, keine Farbgrenze von spark.)', rows: [['Belegt / maximal', sparkGb(m.used) + ' / ' + sparkGb(m.max) + ' (' + m.pct + ' %)', lvm]] });
+    }
+    var overall = sparkWorst(levels), summary;
+    if (overall === 'ok') { summary = 'Server-seitig sieht alles gesund aus. Melden Spieler trotzdem Lag, liegt es meist an Ping, Verbindung oder dem eigenen Rechner (FPS), nicht am Server.'; }
+    else if (overall === 'warn') { summary = 'Der Server ist belastet, aber noch nicht am Anschlag. Beobachte die Werte bei voller Spielerzahl und starte bei Bedarf den Profiler.'; }
+    else { summary = 'Der Server hat ein Leistungsproblem. Der nächste Schritt ist der Profiler: Er zeigt, welcher Code die Tickzeit verbraucht.'; }
+    return { level: overall, summary: summary, items: items };
+  }
+  function initSpark(root) {
+    var input = root.querySelector('#sp-in'), out = root.querySelector('#sp-out'), status = root.querySelector('#sp-status');
+    if (!input || !out) { return; }
+    var EXAMPLE = '[⚡] TPS from last 5s, 10s, 1m, 5m, 15m:\n[⚡]  20.0, 19.4, 16.8, 17.9, 18.8\n[⚡] Tick durations (min/med/95%ile/max ms) from last 10s, 1m:\n[⚡]  3.1/24.5/61.2/88.0;  2.9/22.8/57.3/120.4\n[⚡] CPU usage from last 10s, 1m, 15m:\n[⚡]  58%, 51%, 47%  (system)\n[⚡]  52%, 44%, 40%  (process)\n[⚡] Memory usage:\n[⚡]     2.9 GB / 4.0 GB   (72%)';
+    var LABEL = { ok: 'In Ordnung', warn: 'Achtung', bad: 'Problem' };
+    function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (txt !== undefined) { e.textContent = txt; } return e; }
+    function render() {
+      out.textContent = '';
+      var v = input.value.trim();
+      if (!v) { out.appendChild(el('p', 'vht-note', 'Füge links die Ausgabe von /spark tps oder /spark health ein. Die Auswertung erscheint hier.')); return; }
+      var d = sparkParse(v);
+      if (!d.found) { out.appendChild(el('p', 'vht-note', 'In diesem Text habe ich keine spark-Werte gefunden. Kopiere die Zeilen „TPS from last …“, „Tick durations …“ und „CPU usage …“ aus der Konsole oder dem Chat.')); return; }
+      var r = sparkAnalyze(d);
+      var head = el('div', 'sp-sum sp-' + r.level); head.appendChild(el('strong', '', LABEL[r.level] + ': ')); head.appendChild(document.createTextNode(r.summary)); out.appendChild(head);
+      r.items.forEach(function (it) {
+        var card = el('div', 'sp-card'); var h = el('h3', '', it.title); var badge = el('span', 'sp-badge sp-' + it.level, LABEL[it.level]); h.appendChild(badge); card.appendChild(h);
+        card.appendChild(el('p', 'vht-note', it.text));
+        if (it.rows && it.rows.length) {
+          var tb = el('div', 'sp-rows');
+          it.rows.forEach(function (row) { var tr = el('div', 'sp-row'); tr.appendChild(el('span', 'sp-k', row[0])); tr.appendChild(el('span', 'sp-v sp-' + row[2], row[1])); tb.appendChild(tr); });
+          card.appendChild(tb);
+        }
+        out.appendChild(card);
+      });
+    }
+    input.addEventListener('input', render);
+    var ex = root.querySelector('#sp-example'); if (ex) { ex.addEventListener('click', function () { input.value = EXAMPLE; render(); if (status) { status.textContent = 'Beispielwerte eingefügt (erfunden, nur zur Ansicht).'; } }); }
+    var clr = root.querySelector('#sp-clear'); if (clr) { clr.addEventListener('click', function () { input.value = ''; render(); if (status) { status.textContent = ''; } input.focus(); }); }
+    render();
+  }
+
   function init() {
     var ram = document.querySelector('[data-vh-ram]');
     if (ram) { initRam(ram); }
@@ -1320,11 +1526,15 @@
     if (cmd) { initCmd(cmd); }
     var enchRoot = document.querySelector('[data-vh-ench]');
     if (enchRoot) { initEnch(enchRoot); }
+    var symRoot = document.querySelector('[data-vh-symbols]');
+    if (symRoot) { initSymbols(symRoot); }
+    var sparkRoot = document.querySelector('[data-vh-spark]');
+    if (sparkRoot) { initSpark(sparkRoot); }
   }
 
   /* Node only (tests): the command builders and anvil functions the pages use. Browsers have no module object. */
   if (typeof module === 'object' && module.exports) {
-    module.exports = { ENCH: ENCH, ENCH_ITEMS: ENCH_ITEMS, MOBS: MOBS, GIVE_ITEMS: GIVE_ITEMS, TEXT_COLORS: TEXT_COLORS, TEXT_STYLES: TEXT_STYLES, CLICK_ACTIONS: CLICK_ACTIONS, SUMMON_FLAGS: SUMMON_FLAGS, enchItemId: enchItemId, enchConflict: enchConflict, anvilEnchCost: anvilEnchCost, anvilCost: anvilCost, anvilPlan: anvilPlan, cmdGive: cmdGive, cmdTellraw: cmdTellraw, cmdSummon: cmdSummon, cmdEnchGive: cmdEnchGive };
+    module.exports = { ENCH: ENCH, ENCH_ITEMS: ENCH_ITEMS, MOBS: MOBS, GIVE_ITEMS: GIVE_ITEMS, TEXT_COLORS: TEXT_COLORS, TEXT_STYLES: TEXT_STYLES, CLICK_ACTIONS: CLICK_ACTIONS, SUMMON_FLAGS: SUMMON_FLAGS, enchItemId: enchItemId, enchConflict: enchConflict, anvilEnchCost: anvilEnchCost, anvilCost: anvilCost, anvilPlan: anvilPlan, cmdGive: cmdGive, cmdTellraw: cmdTellraw, cmdSummon: cmdSummon, cmdEnchGive: cmdEnchGive, sparkParse: sparkParse, sparkAnalyze: sparkAnalyze, symProps: symProps, SYMBOL_GROUPS: SYMBOL_GROUPS };
     return;
   }
 
